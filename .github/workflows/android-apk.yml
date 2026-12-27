@@ -13,17 +13,27 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Detect project root (handles root or vyro/ subfolder)
+      - name: Auto-unzip & detect project root
         id: paths
         run: |
-          if [ -d "frontend" ]; then
-            echo "ROOT_DIR=." >> $GITHUB_OUTPUT
-          elif [ -d "vyro/frontend" ]; then
-            echo "ROOT_DIR=vyro" >> $GITHUB_OUTPUT
-          else
-            echo "Error: frontend folder not found! Make sure you extracted the zip before uploading."
+          if [ ! -d "frontend" ] && [ ! -d "vyro/frontend" ]; then
+            ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Extracting $ZIP_FILE..."
+              unzip -qo "$ZIP_FILE"
+            fi
+          fi
+
+          FRONTEND_DIR=$(find . -maxdepth 3 -type d -name "frontend" | head -n 1)
+          if [ -z "$FRONTEND_DIR" ]; then
+            echo "Error: frontend folder still not found. Files in repo:"
+            ls -la
             exit 1
           fi
+
+          ROOT_DIR=$(dirname "$FRONTEND_DIR")
+          echo "Found project root at: $ROOT_DIR"
+          echo "ROOT_DIR=$ROOT_DIR" >> $GITHUB_OUTPUT
 
       - name: Set up Node.js 20
         uses: actions/setup-node@v4
@@ -42,7 +52,7 @@ jobs:
       - name: Install dependencies & build VYRO frontend
         working-directory: ${{ steps.paths.outputs.ROOT_DIR }}/frontend
         env:
-          VITE_API_URL: ${{ secrets.VITE_API_URL || 'https://api.vyro.app/api' }}
+          VITE_API_URL: ${{ secrets.VITE_API_URL != '' && secrets.VITE_API_URL || 'https://api.vyro.app/api' }}
         run: |
           npm install --no-audit --no-fund
           npm run build
