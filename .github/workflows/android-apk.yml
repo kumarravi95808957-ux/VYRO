@@ -1,0 +1,79 @@
+name: Build VYRO Android Debug APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect project root (handles root or vyro/ subfolder)
+        id: paths
+        run: |
+          if [ -d "frontend" ]; then
+            echo "ROOT_DIR=." >> $GITHUB_OUTPUT
+          elif [ -d "vyro/frontend" ]; then
+            echo "ROOT_DIR=vyro" >> $GITHUB_OUTPUT
+          else
+            echo "Error: frontend folder not found! Make sure you extracted the zip before uploading."
+            exit 1
+          fi
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies & build VYRO frontend
+        working-directory: ${{ steps.paths.outputs.ROOT_DIR }}/frontend
+        env:
+          VITE_API_URL: ${{ secrets.VITE_API_URL || 'https://api.vyro.app/api' }}
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Initialize & sync Capacitor Android project
+        working-directory: ${{ steps.paths.outputs.ROOT_DIR }}/frontend
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Apply VYRO AndroidManifest & App Name
+        run: |
+          ROOT="${{ steps.paths.outputs.ROOT_DIR }}"
+          if [ -f "$ROOT/android-template/AndroidManifest.xml" ]; then
+            cp "$ROOT/android-template/AndroidManifest.xml" "$ROOT/frontend/android/app/src/main/AndroidManifest.xml"
+          fi
+          if [ -f "$ROOT/frontend/android/app/src/main/res/values/strings.xml" ]; then
+            sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">VYRO<\/string>/' "$ROOT/frontend/android/app/src/main/res/values/strings.xml"
+          fi
+
+      - name: Build Debug APK
+        working-directory: ${{ steps.paths.outputs.ROOT_DIR }}/frontend/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload VYRO Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VYRO-debug-apk
+          path: ${{ steps.paths.outputs.ROOT_DIR }}/frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
