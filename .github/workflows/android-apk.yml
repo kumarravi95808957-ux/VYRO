@@ -50,9 +50,11 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
 
-      - name: Install dependencies & build VYRO frontend
+      - name: Install dependencies & build VYRO frontend (with Supabase)
         working-directory: ${{ steps.paths.outputs.ROOT_DIR }}/frontend
         env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_API_URL: ${{ secrets.VITE_API_URL != '' && secrets.VITE_API_URL || 'https://api.vyro.app/api' }}
         run: |
           npm install --no-audit --no-fund
