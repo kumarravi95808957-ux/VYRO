@@ -26,7 +26,7 @@ jobs:
 
           FRONTEND_DIR=$(find . -maxdepth 3 -type d -name "frontend" | head -n 1)
           if [ -z "$FRONTEND_DIR" ]; then
-            echo "Error: frontend folder still not found. Files in repo:"
+            echo "Error: frontend folder not found."
             ls -la
             exit 1
           fi
@@ -46,8 +46,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept preinstalled Android SDK licenses
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
 
       - name: Install dependencies & build VYRO frontend
         working-directory: ${{ steps.paths.outputs.ROOT_DIR }}/frontend
