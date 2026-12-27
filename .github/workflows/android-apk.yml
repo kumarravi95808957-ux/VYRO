@@ -1,4 +1,4 @@
-name: Build VYRO Android Debug APK
+name: Build NUVORA Android APK (com.nuvora.app)
 
 on:
   push:
@@ -6,18 +6,21 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-android-apk:
+  build-nuvora-apk:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Auto-unzip & detect project root
+      - name: Auto-unzip NUVORA & detect project root
         id: paths
         run: |
-          if [ ! -d "frontend" ] && [ ! -d "vyro/frontend" ]; then
-            ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          if [ ! -d "frontend" ] && [ ! -d "nuvora/frontend" ]; then
+            ZIP_FILE=$(find . -maxdepth 2 -name "*nuvora*.zip" | head -n 1)
+            if [ -z "$ZIP_FILE" ]; then
+              ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+            fi
             if [ -n "$ZIP_FILE" ]; then
               echo "Extracting $ZIP_FILE..."
               unzip -qo "$ZIP_FILE"
@@ -50,17 +53,17 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
 
-      - name: Install dependencies & build VYRO frontend (with Supabase)
+      - name: Install dependencies & build NUVORA frontend
         working-directory: ${{ steps.paths.outputs.ROOT_DIR }}/frontend
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_API_URL: ${{ secrets.VITE_API_URL != '' && secrets.VITE_API_URL || 'https://api.vyro.app/api' }}
+          VITE_API_URL: ${{ secrets.VITE_API_URL != '' && secrets.VITE_API_URL || 'https://api.nuvora.app/api' }}
         run: |
           npm install --no-audit --no-fund
           npm run build
 
-      - name: Initialize & sync Capacitor Android project
+      - name: Initialize & sync Capacitor Android project (com.nuvora.app)
         working-directory: ${{ steps.paths.outputs.ROOT_DIR }}/frontend
         run: |
           if [ ! -d "android" ]; then
@@ -68,25 +71,33 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Apply VYRO AndroidManifest & App Name
+      - name: Apply NUVORA Manifest, Launcher Icons, Splash & App Name
         run: |
           ROOT="${{ steps.paths.outputs.ROOT_DIR }}"
+          RES="$ROOT/frontend/android/app/src/main/res"
+
           if [ -f "$ROOT/android-template/AndroidManifest.xml" ]; then
             cp "$ROOT/android-template/AndroidManifest.xml" "$ROOT/frontend/android/app/src/main/AndroidManifest.xml"
           fi
-          if [ -f "$ROOT/frontend/android/app/src/main/res/values/strings.xml" ]; then
-            sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">VYRO<\/string>/' "$ROOT/frontend/android/app/src/main/res/values/strings.xml"
+
+          if [ -d "$ROOT/android-template/res" ]; then
+            cp -rf "$ROOT/android-template/res/"* "$RES/"
           fi
 
-      - name: Build Debug APK
+          if [ -f "$RES/values/strings.xml" ]; then
+            sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">NUVORA<\/string>/' "$RES/values/strings.xml"
+            sed -i 's/<string name="title_activity_main">.*<\/string>/<string name="title_activity_main">NUVORA<\/string>/' "$RES/values/strings.xml"
+          fi
+
+      - name: Build NUVORA Debug APK
         working-directory: ${{ steps.paths.outputs.ROOT_DIR }}/frontend/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload VYRO Debug APK
+      - name: Upload NUVORA Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: VYRO-debug-apk
+          name: NUVORA-debug-apk
           path: ${{ steps.paths.outputs.ROOT_DIR }}/frontend/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
